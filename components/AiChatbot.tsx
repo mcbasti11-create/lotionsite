@@ -1,15 +1,11 @@
 
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { GoogleGenAI, Chat, Part } from "@google/genai";
-import { generateAiImage } from '../services/geminiService';
-import { SparklesIcon, PaperClipIcon, PaperAirplaneIcon, XIcon, ClockCounterClockwiseIcon, ArrowPathIcon } from './icons';
+import React, { useState, useRef, useEffect } from 'react';
+import { generateAiImage, generateChatResponse, ChatHistoryItem, editContentWithAi } from '../services/geminiService';
+import { SparklesIcon, PaperClipIcon, PaperAirplaneIcon, XIcon, ClockCounterClockwiseIcon, ArrowPathIcon, CheckIcon } from './icons';
 import { ChatMessage } from '../types';
 import { useLotionContext } from '../context/LotionContext';
 import ChatHistoryModal from './ChatHistoryModal';
-
-// API_KEY is automatically injected by the environment.
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY! });
 
 interface AiChatbotProps {
   pageId: string;
@@ -17,20 +13,6 @@ interface AiChatbotProps {
   pageContent: string;
   onUpdateContent: (newContent: string) => void;
   onInsertImage: (imageDataUrl: string) => void;
-}
-
-const fileToGenerativePart = async (file: File): Promise<Part> => {
-  const base64EncodedDataPromise = new Promise<string>((resolve) => {
-    const reader = new FileReader();
-    reader.onloadend = () => resolve((reader.result as string).split(',')[1]);
-    reader.readAsDataURL(file);
-  });
-  return {
-    inlineData: {
-      data: await base64EncodedDataPromise,
-      mimeType: file.type,
-    },
-  };
 }
 
 const AiChatbot: React.FC<AiChatbotProps> = ({ pageId, pageTitle, pageContent, onUpdateContent, onInsertImage }) => {
@@ -41,7 +23,6 @@ const AiChatbot: React.FC<AiChatbotProps> = ({ pageId, pageTitle, pageContent, o
   const [attachedFile, setAttachedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
-  const chatRef = useRef<Chat | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
 
@@ -50,42 +31,19 @@ const AiChatbot: React.FC<AiChatbotProps> = ({ pageId, pageTitle, pageContent, o
   useEffect(() => {
     // Scroll to bottom when history changes
     if (chatContainerRef.current) {
-        chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
     }
   }, [history, isLoading]);
   
-  const startNewChat = useCallback(async () => {
-    setIsLoading(true);
-    setHistory([]);
-    try {
-        const chat = ai.chats.create({
-          model: 'gemini-2.5-flash',
-          config: {
-            systemInstruction: `Du bist ein hilfreicher KI-Assistent in einer Notiz-App namens Lotion. Der Benutzer befindet sich gerade auf einer Seite mit dem folgenden Inhalt. Nutze dies als Kontext für deine Unterhaltung, aber gib es nicht einfach wieder, es sei denn, du wirst dazu aufgefordert. Der Benutzer heißt ${user.firstName || 'Student'}.
----
-${pageContent}
----`,
-          },
-        });
-        chatRef.current = chat;
-        const welcomeMessage: ChatMessage = {
-          role: 'model',
-          text: "Hallo! Ich bin dein KI-Assistent. Wie kann ich dir bei diesen Notizen helfen?",
-          timestamp: new Date().toISOString(),
-        };
-        setHistory([welcomeMessage]);
-    } catch (error) {
-        console.error("Chat-Initialisierung fehlgeschlagen:", error);
-        setHistory([{ role: 'model', text: 'Entschuldigung, ich konnte keine Verbindung herstellen.', timestamp: new Date().toISOString() }]);
-    } finally {
-        setIsLoading(false);
-    }
-  }, [pageContent, user.firstName]);
-
+  // Initialize with welcome message
   useEffect(() => {
-    // Start a new chat session when the component mounts or the page content changes
-    startNewChat();
-  }, [startNewChat]);
+    const welcomeMessage: ChatMessage = {
+      role: 'model',
+      text: "Hallo! Ich bin dein KI-Assistent. Wie kann ich dir bei diesen Notizen helfen?",
+      timestamp: new Date().toISOString(),
+    };
+    setHistory([welcomeMessage]);
+  }, []);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -96,13 +54,22 @@ ${pageContent}
   };
 
   const removeAttachment = () => {
-      setAttachedFile(null);
-      if(previewUrl) URL.revokeObjectURL(previewUrl);
-      setPreviewUrl(null);
-      if(fileInputRef.current) fileInputRef.current.value = "";
+    setAttachedFile(null);
+    if(previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(null);
+    if(fileInputRef.current) fileInputRef.current.value = "";
   }
   
   const imagePromptKeywords = /^(generiere|erstelle|zeichne|mache|zeige mir)\s(ein(e(s)?)?\s)?(Bild|Foto)\s(von|über)/i;
+  const editPromptKeywords = /^(bearbeite|ändere|füge\s+(hinzu|ein)|lösche|entferne|korrigiere|verbessere|erweitere|kürze|formatiere|schreibe\s+um|ergänze)/i;
+
+  const startNewChat = () => {
+    setHistory([{
+      role: 'model',
+      text: "Hallo! Ich bin dein KI-Assistent. Wie kann ich dir bei diesen Notizen helfen?",
+      timestamp: new Date().toISOString(),
+    }]);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -113,11 +80,11 @@ ${pageContent}
     
     const pageContext = { pageId, pageTitle };
     const userMessage: ChatMessage = {
-        role: 'user',
-        text: prompt,
-        image: previewUrl ?? undefined,
-        timestamp: new Date().toISOString(),
-        pageContext,
+      role: 'user',
+      text: prompt,
+      image: previewUrl ?? undefined,
+      timestamp: new Date().toISOString(),
+      pageContext,
     };
     setHistory(prev => [...prev, userMessage]);
     addMessageToChatHistory(userMessage);
@@ -127,67 +94,131 @@ ${pageContent}
     setPrompt('');
     removeAttachment();
     
-    // Handle image generation as a special case
-    if (imagePromptKeywords.test(currentPrompt) && !attachedFile) {
-        try {
-            const base64Data = await generateAiImage(currentPrompt);
-            const imageUrl = `data:image/jpeg;base64,${base64Data}`;
-             const aiImageMessage: ChatMessage = {
-                role: 'model',
-                text: 'Hier ist das Bild, das du angefordert hast.',
-                image: imageUrl,
-                timestamp: new Date().toISOString(),
-                pageContext,
-            };
-            setHistory(prev => [...prev, aiImageMessage]);
-            addMessageToChatHistory(aiImageMessage);
-        } catch(error) {
-            const errorMessage = error instanceof Error ? error.message : "Ein unbekannter Fehler ist aufgetreten.";
-            const aiErrorMessage: ChatMessage = {
-                role: 'model',
-                text: `Entschuldigung, ich konnte das Bild nicht erstellen. Fehler: ${errorMessage}`,
-                timestamp: new Date().toISOString(),
-                pageContext,
-            };
-            setHistory(prev => [...prev, aiErrorMessage]);
-            addMessageToChatHistory(aiErrorMessage);
-        } finally {
-            setIsLoading(false);
-            return;
-        }
-    }
-
-    // Regular chat logic
-    try {
-        if (!chatRef.current) throw new Error("Chat-Sitzung nicht initialisiert.");
-
-        const parts: Part[] = [{ text: currentPrompt }];
-        if (attachedFile) {
-            parts.push(await fileToGenerativePart(attachedFile));
-        }
-
-        const response = await chatRef.current.sendMessage({ message: { parts }});
-        const aiResponseMessage: ChatMessage = {
-            role: 'model',
-            text: response.text,
-            timestamp: new Date().toISOString(),
-            pageContext,
+    // Handle content editing as a special case
+    if (editPromptKeywords.test(currentPrompt) && pageContent.trim()) {
+      try {
+        const editedContent = await editContentWithAi(pageContent, currentPrompt);
+        
+        // Update the content immediately
+        onUpdateContent(editedContent);
+        
+        const aiEditMessage: ChatMessage = {
+          role: 'model',
+          text: '✅ Ich habe deine Notizen bearbeitet. Die Änderungen wurden direkt im Editor angewendet.',
+          timestamp: new Date().toISOString(),
+          pageContext,
         };
-        setHistory(prev => [...prev, aiResponseMessage]);
-        addMessageToChatHistory(aiResponseMessage);
-
-    } catch (error) {
-        console.error("Gemini API Fehler:", error);
+        setHistory(prev => [...prev, aiEditMessage]);
+        addMessageToChatHistory(aiEditMessage);
+      } catch(error) {
+        const errorMessage = error instanceof Error ? error.message : "Ein unbekannter Fehler ist aufgetreten.";
         const aiErrorMessage: ChatMessage = {
-            role: 'model',
-            text: "Entschuldigung, es ist ein Fehler aufgetreten. Bitte versuche es erneut.",
-            timestamp: new Date().toISOString(),
-            pageContext,
+          role: 'model',
+          text: `Entschuldigung, ich konnte die Notizen nicht bearbeiten. Fehler: ${errorMessage}`,
+          timestamp: new Date().toISOString(),
+          pageContext,
         };
         setHistory(prev => [...prev, aiErrorMessage]);
         addMessageToChatHistory(aiErrorMessage);
-    } finally {
+      } finally {
         setIsLoading(false);
+        return;
+      }
+    }
+    
+    // Handle image generation as a special case
+    if (imagePromptKeywords.test(currentPrompt) && !attachedFile) {
+      try {
+        const base64Data = await generateAiImage(currentPrompt);
+        const imageUrl = `data:image/jpeg;base64,${base64Data}`;
+        const aiImageMessage: ChatMessage = {
+          role: 'model',
+          text: 'Hier ist das Bild, das du angefordert hast.',
+          image: imageUrl,
+          timestamp: new Date().toISOString(),
+          pageContext,
+        };
+        setHistory(prev => [...prev, aiImageMessage]);
+        addMessageToChatHistory(aiImageMessage);
+      } catch(error) {
+        const errorMessage = error instanceof Error ? error.message : "Ein unbekannter Fehler ist aufgetreten.";
+        const aiErrorMessage: ChatMessage = {
+          role: 'model',
+          text: `Entschuldigung, ich konnte das Bild nicht erstellen. Fehler: ${errorMessage}`,
+          timestamp: new Date().toISOString(),
+          pageContext,
+        };
+        setHistory(prev => [...prev, aiErrorMessage]);
+        addMessageToChatHistory(aiErrorMessage);
+      } finally {
+        setIsLoading(false);
+        return;
+      }
+    }
+
+    // Use stateless approach with the service function
+    try {
+      // Prepare the conversation history for context
+      const chatHistory: ChatHistoryItem[] = history
+        .slice(-6) // Only use the last 6 messages for context
+        .map(msg => ({
+          role: msg.role,
+          text: msg.text
+        }));
+      
+      // Add system instruction
+      const systemInstruction = `Du bist ein hilfreicher KI-Assistent in einer Notiz-App namens Lotion. Der Benutzer befindet sich gerade auf einer Seite mit dem folgenden Inhalt. Nutze dies als Kontext für deine Unterhaltung, aber gib es nicht einfach wieder, es sei denn, du wirst dazu aufgefordert. Der Benutzer heißt ${user.firstName || 'Student'}.
+
+WICHTIG: Wenn der Benutzer möchte, dass du die Notizen bearbeitest (z.B. "Bearbeite meine Notizen...", "Füge einen Absatz hinzu...", "Korrigiere die Rechtschreibung..."), dann antworte mit einem Hinweis, dass er Befehle wie "Bearbeite die Notizen und füge..." oder "Korrigiere die Rechtschreibung in den Notizen" verwenden soll. Diese Befehle werden die Notizen direkt im Editor ändern.
+
+Aktueller Notizinhalt:
+---
+${pageContent}
+---`;
+
+      // Generate content with history context using the service function
+      const responseText = await generateChatResponse(currentPrompt, chatHistory, systemInstruction);
+      
+      const aiResponseMessage: ChatMessage = {
+        role: 'model',
+        text: responseText,
+        timestamp: new Date().toISOString(),
+        pageContext,
+      };
+      
+      setHistory(prev => [...prev, aiResponseMessage]);
+      addMessageToChatHistory(aiResponseMessage);
+    } catch (error) {
+      console.error("Gemini API Fehler:", error);
+      
+      // Get a more specific error message if possible
+      let errorMessage = "Entschuldigung, es ist ein Fehler aufgetreten. Bitte versuche es erneut oder starte einen neuen Chat.";
+      
+      if (error instanceof Error) {
+        // Log detailed error for debugging
+        console.error("Error details:", error.message);
+        
+        // Check for specific error types
+        if (error.message.includes("API key")) {
+          errorMessage = "Fehler mit dem API-Schlüssel. Bitte überprüfe die Einstellungen.";
+        } else if (error.message.includes("network") || error.message.includes("timeout")) {
+          errorMessage = "Netzwerkfehler. Bitte überprüfe deine Internetverbindung und versuche es erneut.";
+        } else if (error.message.includes("quota") || error.message.includes("rate limit")) {
+          errorMessage = "API-Limit erreicht. Bitte versuche es später erneut.";
+        }
+      }
+      
+      // Show error to user
+      const aiErrorMessage: ChatMessage = {
+        role: 'model',
+        text: errorMessage,
+        timestamp: new Date().toISOString(),
+        pageContext,
+      };
+      setHistory(prev => [...prev, aiErrorMessage]);
+      addMessageToChatHistory(aiErrorMessage);
+    } finally {
+      setIsLoading(false);
     }
   };
   

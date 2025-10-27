@@ -5,6 +5,29 @@ export interface Account {
   firstName: string;
   lastName: string;
   password: string; // In einer echten App sollte dies ein Hash sein
+  isOnline?: boolean; // Online status for ClassbookView
+}
+
+export interface OnlineUser {
+  _id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  initials: string;
+  isOnline: boolean;
+  lastSeen: string;
+  currentPage?: string;
+}
+
+export interface ActiveUser {
+  userId: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  cursor?: {
+    line: number;
+    column: number;
+  };
 }
 
 export interface Class {
@@ -41,6 +64,7 @@ export interface Page {
   comments?: Comment[];
   inTrash?: boolean;
   deletedAt?: string;
+  activeUsers?: ActiveUser[];
 }
 
 export type TaskStatus = 'todo' | 'inprogress' | 'done';
@@ -56,6 +80,8 @@ export interface Task {
 
 // Dies ist jetzt das Benutzerprofil, das vom Konto abgeleitet wird
 export interface User {
+  _id?: string; // MongoDB ID from backend
+  email?: string; // User email from backend
   firstName: string;
   lastName: string;
   initials: string;
@@ -109,6 +135,8 @@ export interface LotionState {
     primarySidebar: boolean;
     taskPanel: boolean;
   };
+  onlineUsers: OnlineUser[];
+  isConnected: boolean;
 }
 
 
@@ -122,8 +150,8 @@ export interface StorageState {
 
 export interface LotionContextType extends LotionState {
   // Auth-Funktionen
-  login: (email: string, password: string) => boolean;
-  signup: (firstName: string, lastName: string, email: string, password: string) => boolean;
+  login: (email: string, password: string) => Promise<boolean>;
+  signup: (firstName: string, lastName: string, email: string, password: string) => Promise<boolean>;
   logout: () => void;
   isAuthenticated: boolean;
 

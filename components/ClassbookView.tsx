@@ -26,7 +26,7 @@ const ClassbookView: React.FC = () => {
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                 {accounts.map(account => {
-                    const isOnline = account.id === currentUser;
+                    const isOnline = account.isOnline || false;
                     const mostRecentPage = isOnline ? getMostRecentPage(account.id) : undefined;
                     const initials = `${account.firstName?.[0] || ''}${account.lastName?.[0] || ''}`.toUpperCase();
 
