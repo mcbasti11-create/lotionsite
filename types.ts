@@ -127,6 +127,12 @@ export interface LotionContextType extends LotionState {
   logout: () => void;
   isAuthenticated: boolean;
 
+  // FIX: Add missing properties for ClassbookView.
+  // Classbook data
+  accounts: Account[];
+  userData: Record<string, Omit<LotionState, 'user'>>;
+  currentUser: string | null;
+
   // Alte Funktionen
   setActiveClassId: (id: string | null) => void;
   setActiveSubjectId: (id: string | null) => void;

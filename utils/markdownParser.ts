@@ -85,12 +85,12 @@ export const parseMarkdown = (markdown: string, pages: Page[] = []): string => {
         if (line.startsWith('# ')) html += `<h1>${line.substring(2)}</h1>\n`;
         else if (line.startsWith('## ')) html += `<h2>${line.substring(3)}</h2>\n`;
         else if (line.startsWith('### ')) html += `<h3>${line.substring(4)}</h3>\n`;
-        else if (line.startsWith('> ')) html += `<blockquote>${line.substring(2)}</blockquote>\n`;
+        else if (line.startsWith('> ')) html += `<blockquote><p>${line.substring(2)}</p></blockquote>\n`;
         else if (line.match(/^[-*_]{3,}$/)) html += '<hr/>\n';
         else if (line.startsWith('* ') || line.startsWith('- ')) html += `<ul><li>${line.substring(2)}</li></ul>\n`;
         else if (line.match(/^\d+\. /)) html += `<ol><li>${line.substring(line.indexOf(' ') + 1)}</li></ol>\n`;
-        else if (line.startsWith('- [ ] ')) html += `<div class="flex items-center"><input type="checkbox" class="mr-2" disabled />${line.substring(6)}</div>`;
-        else if (line.startsWith('- [x] ')) html += `<div class="flex items-center"><input type="checkbox" class="mr-2" checked disabled />${line.substring(6)}</div>`;
+        else if (line.startsWith('- [ ] ')) html += `<div class="flex items-center" data-type="checklist-item-unchecked"><input type="checkbox" onclick="return false;" class="mr-2" disabled /><span>${line.substring(6)}</span></div>`;
+        else if (line.startsWith('- [x] ')) html += `<div class="flex items-center" data-type="checklist-item-checked"><input type="checkbox" onclick="return false;" class="mr-2" checked disabled /><span>${line.substring(6)}</span></div>`;
         else if (line.trim() !== '') {
             // It's a paragraph
             html += `<p>${line}</p>\n`;
@@ -145,4 +145,83 @@ export const parseMarkdown = (markdown: string, pages: Page[] = []): string => {
     });
 
     return html;
+};
+
+
+export const htmlToMarkdown = (html: string, pages: Page[] = []): string => {
+    const tempDiv = document.createElement('div');
+    tempDiv.innerHTML = html;
+
+    // Pre-process to simplify structure (e.g., remove divs from blockquotes)
+    tempDiv.querySelectorAll('blockquote div').forEach(div => {
+        const parent = div.parentNode as HTMLElement;
+        while (div.firstChild) {
+            parent.insertBefore(div.firstChild, div);
+        }
+        div.remove();
+    });
+
+    const processNode = (node: Node): string => {
+        if (node.nodeType === Node.TEXT_NODE) {
+            return node.textContent || '';
+        }
+
+        if (node.nodeType === Node.ELEMENT_NODE) {
+            const element = node as HTMLElement;
+            let content = Array.from(element.childNodes).map(processNode).join('');
+
+            switch (element.tagName) {
+                case 'H1': return `# ${content}\n\n`;
+                case 'H2': return `## ${content}\n\n`;
+                case 'H3': return `### ${content}\n\n`;
+                case 'P': return content ? `${content}\n\n` : '';
+                case 'STRONG': case 'B': return `**${content}**`;
+                case 'EM': case 'I': return `*${content}*`;
+                case 'DEL': case 'S': return `~~${content}~~`;
+                case 'CODE': return `\`${content}\``;
+                case 'PRE':
+                    const codeChild = element.querySelector('code');
+                    const lang = codeChild?.className.replace('language-', '') || '';
+                    return `\`\`\`${lang}\n${codeChild?.textContent || content}\n\`\`\`\n\n`;
+                case 'UL': return `${content.trim()}\n\n`;
+                case 'OL': 
+                    const listItems = Array.from(element.children).map((li, index) => `${index + 1}. ${processNode(li).trim()}`);
+                    return `${listItems.join('\n')}\n\n`;
+                case 'LI': return `* ${content.trim()}\n`;
+                case 'BLOCKQUOTE': return `> ${content.trim().replace(/\n/g, '\n> ')}\n\n`;
+                case 'HR': return '---\n\n';
+                case 'A':
+                    const href = element.getAttribute('href') || '';
+                    if (href.startsWith('#/p/')) {
+                        const pageId = href.substring(5);
+                        const page = pages.find(p => p.id === pageId);
+                        return `[[${page?.title || content}]]`;
+                    }
+                    return `[${content}](${href})`;
+                case 'IMG':
+                    return `![${element.getAttribute('alt') || ''}](${element.getAttribute('src') || ''})\n\n`;
+                case 'DIV': // Handle custom elements like checklists and youtube
+                    if (element.dataset.type === 'checklist-item-checked') {
+                        return `- [x] ${content.trim()}\n`;
+                    }
+                    if (element.dataset.type === 'checklist-item-unchecked') {
+                        return `- [ ] ${content.trim()}\n`;
+                    }
+                     if (element.querySelector('iframe[src*="youtube.com"]')) {
+                        const iframe = element.querySelector('iframe')!;
+                        const url = iframe.src;
+                        return `!youtube[${url}]\n\n`;
+                    }
+                    return `${content}`;
+                case 'BR': return '\n';
+                default: return content;
+            }
+        }
+        return '';
+    };
+
+    let markdown = Array.from(tempDiv.childNodes).map(processNode).join('');
+    // Cleanup: reduce multiple newlines to a maximum of two
+    markdown = markdown.replace(/\n{3,}/g, '\n\n');
+    return markdown.trim();
 };

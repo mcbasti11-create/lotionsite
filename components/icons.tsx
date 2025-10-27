@@ -181,3 +181,8 @@ export const LogoutIcon: React.FC<{className?: string}> = ({ className = "w-5 h-
         <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9" />
     </svg>
 );
+export const UsersIcon: React.FC<{className?: string}> = ({ className = "w-5 h-5" }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M18 18.72a9.094 9.094 0 0 0 3.741-.479 3 3 0 0 0-4.682-2.72m-7.289 2.72a3 3 0 0 1-4.682-2.72 9.094 9.094 0 0 1 3.741-.479m-4.5-5.23a3 3 0 0 0 6 0m-6 0a3 3 0 0 1 6 0m-6 0a3 3 0 0 0-3 3v1.5a3 3 0 0 0 3 3m-3-3h6m6 0a3 3 0 0 0 3-3v-1.5a3 3 0 0 0-3-3m-3-3a3 3 0 0 0 6 0m-6 0a3 3 0 0 1 6 0" />
+    </svg>
+);

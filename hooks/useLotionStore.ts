@@ -258,6 +258,10 @@ export const useLotionStore = () => {
     ...(currentUserData || getDefaultUserData()),
     user,
     isAuthenticated,
+    // FIX: Expose properties for ClassbookView.
+    accounts: storageState.accounts,
+    userData: storageState.userData,
+    currentUser: storageState.currentUser,
     login,
     signup,
     logout,

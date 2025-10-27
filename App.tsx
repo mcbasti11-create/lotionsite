@@ -15,6 +15,7 @@ import StatsView from './components/StatsView';
 import TrashView from './components/TrashView';
 import CommentSidebar from './components/CommentSidebar';
 import AuthPage from './components/AuthPage';
+import ClassbookView from './components/ClassbookView';
 
 const MainApp: React.FC = () => {
     const { settings, panels, togglePanel } = useLotionContext();
@@ -106,6 +107,7 @@ const MainApp: React.FC = () => {
                             <Route path="/home" element={<HomeDashboard />} />
                             <Route path="/p/:pageId" element={pageEditorElement} />
                             <Route path="/calendar" element={<CalendarView />} />
+                            <Route path="/classbook" element={<ClassbookView />} />
                             <Route path="/stats" element={<StatsView />} />
                             <Route path="/trash" element={<TrashView />} />
                         </Routes>

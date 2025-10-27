@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useLotionContext } from '../context/LotionContext';
-import { BookOpenIcon, SunIcon, MoonIcon, PlusIcon, SettingsIcon, ChevronDoubleLeftIcon, HomeIcon, CalendarDaysIcon, ChartBarIcon, TrashIcon, LogoutIcon } from './icons';
+import { BookOpenIcon, SunIcon, MoonIcon, PlusIcon, SettingsIcon, ChevronDoubleLeftIcon, HomeIcon, CalendarDaysIcon, ChartBarIcon, TrashIcon, LogoutIcon, UsersIcon } from './icons';
 import AddClassModal from './AddClassModal';
 
 interface PrimarySidebarProps {
@@ -50,6 +50,7 @@ const PrimarySidebar: React.FC<PrimarySidebarProps> = ({ onOpenSettings }) => {
         <nav className="flex-1 p-2 space-y-1 overflow-y-auto">
           <NavItem to="/home" label="Übersicht"><HomeIcon /></NavItem>
           <NavItem to="/calendar" label="Kalender"><CalendarDaysIcon /></NavItem>
+          <NavItem to="/classbook" label="Klassenbuch"><UsersIcon /></NavItem>
           <NavItem to="/stats" label="Statistiken"><ChartBarIcon /></NavItem>
           <NavItem to="/trash" label="Papierkorb"><TrashIcon /></NavItem>
           

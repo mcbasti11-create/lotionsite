@@ -4,72 +4,9 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useLotionContext } from '../context/LotionContext';
 import AiChatbot from './AiChatbot';
 import EditorToolbar from './EditorToolbar';
-import MarkdownPreview from './MarkdownPreview';
-import { SparklesIcon, TemplateIcon, ChatBubbleLeftRightIcon, TrashIcon, EyeIcon, CodeIcon, SplitViewIcon } from './icons';
+import { SparklesIcon, TemplateIcon, ChatBubbleLeftRightIcon, TrashIcon } from './icons';
 import FloatingToolbar from './FloatingToolbar';
-
-type EditorViewMode = 'editor' | 'split' | 'preview';
-
-const applyMarkdownFormat = (
-    textarea: HTMLTextAreaElement,
-    format: string,
-    value?: string
-): { newContent: string, newSelectionStart: number, newSelectionEnd: number } => {
-    const { selectionStart, selectionEnd, value: content } = textarea;
-    const selectedText = content.substring(selectionStart, selectionEnd);
-    let newContent: string = content;
-    let newSelectionStart = selectionStart;
-    let newSelectionEnd = selectionEnd;
-
-    const wrap = (prefix: string, suffix: string = prefix) => {
-        if (content.substring(selectionStart - prefix.length, selectionStart) === prefix && content.substring(selectionEnd, selectionEnd + suffix.length) === suffix) {
-            // Unwrap
-            newContent = content.substring(0, selectionStart - prefix.length) + selectedText + content.substring(selectionEnd + suffix.length);
-            newSelectionStart -= prefix.length;
-            newSelectionEnd -= prefix.length;
-        } else {
-            // Wrap
-            newContent = content.substring(0, selectionStart) + prefix + selectedText + suffix + content.substring(selectionEnd);
-            newSelectionStart += prefix.length;
-            newSelectionEnd += prefix.length;
-        }
-    };
-    
-    const insertAtLineStart = (prefix: string) => {
-        const startLine = content.substring(0, selectionStart).lastIndexOf('\n') + 1;
-        newContent = content.substring(0, startLine) + prefix + content.substring(startLine);
-        newSelectionStart += prefix.length;
-        newSelectionEnd += prefix.length;
-    };
-    
-    const insertLine = (text: string) => {
-        const separator = '\n';
-        newContent = content.substring(0, selectionStart) + separator + text + separator + content.substring(selectionEnd);
-        newSelectionStart = newSelectionEnd = selectionStart + text.length + (separator.length * 2);
-    };
-
-    switch (format) {
-        case 'h1': insertAtLineStart('# '); break;
-        case 'h2': insertAtLineStart('## '); break;
-        case 'h3': insertAtLineStart('### '); break;
-        case 'bold': wrap('**'); break;
-        case 'italic': wrap('*'); break;
-        case 'strikethrough': wrap('~~'); break;
-        case 'quote': insertAtLineStart('> '); break;
-        case 'code': wrap('`'); break;
-        case 'link': 
-            const linkText = `[${selectedText || 'Link Text'}](${value || 'https://'})`;
-            newContent = content.substring(0, selectionStart) + linkText + content.substring(selectionEnd);
-            newSelectionEnd = newSelectionStart + linkText.length;
-            break;
-        case 'ul': insertAtLineStart('* '); break;
-        case 'ol': insertAtLineStart('1. '); break;
-        case 'checklist': insertAtLineStart('- [ ] '); break;
-        case 'hr': insertLine('---'); break;
-    }
-    
-    return { newContent, newSelectionStart, newSelectionEnd };
-};
+import { parseMarkdown, htmlToMarkdown } from '../utils/markdownParser';
 
 interface PageEditorProps {
     onToggleComments: (pageId: string) => void;
@@ -87,40 +24,46 @@ const PageEditor: React.FC<PageEditorProps> = ({ onToggleComments }) => {
     const [wordCount, setWordCount] = useState(0);
     const [charCount, setCharCount] = useState(0);
     const [isAiPanelOpen, setIsAiPanelOpen] = useState(false);
-    const [viewMode, setViewMode] = useState<EditorViewMode>('split');
     const [floatingToolbarSelection, setFloatingToolbarSelection] = useState<{start: number, end: number, text: string, rect: DOMRect | null} | null>(null);
 
-    const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const editorRef = useRef<HTMLDivElement>(null);
     const debounceTimerRef = useRef<number | null>(null);
+    const isUpdatingFromState = useRef(false);
 
     useEffect(() => {
-        if (page) {
-            setTitle(page.title);
-            setContent(page.content);
+        if (page && editorRef.current) {
+            // Only update innerHTML if the content is actually different to avoid resetting cursor
+            const newHtml = parseMarkdown(page.content, pages);
+            if(editorRef.current.innerHTML !== newHtml) {
+                isUpdatingFromState.current = true;
+                setTitle(page.title);
+                setContent(page.content); // Sync markdown state
+                editorRef.current.innerHTML = newHtml;
+                updateWordAndCharCount(editorRef.current.innerText);
+                setTimeout(() => isUpdatingFromState.current = false, 50);
+            }
         } else if (pageId) {
-            // If page is not found (e.g., after deletion), navigate home
             navigate('/home');
         }
-    }, [page, pageId, navigate]);
+    }, [page, pageId, navigate, pages]);
 
     const updateWordAndCharCount = useCallback((text: string) => {
         setCharCount(text.length);
         setWordCount(text.trim() === '' ? 0 : text.trim().split(/\s+/).length);
     }, []);
 
-    const saveChanges = useCallback((newTitle: string, newContent: string) => {
-        if (pageId && page && (newTitle !== page.title || newContent !== page.content)) {
-            updatePage(pageId, { title: newTitle, content: newContent });
+    const saveChanges = useCallback(() => {
+        if (pageId && page && (title !== page.title || content !== page.content)) {
+            updatePage(pageId, { title: title, content: content });
         }
-    }, [pageId, page, updatePage]);
+    }, [pageId, page, updatePage, title, content]);
 
     useEffect(() => {
-        updateWordAndCharCount(content);
         if (debounceTimerRef.current) {
             clearTimeout(debounceTimerRef.current);
         }
         debounceTimerRef.current = window.setTimeout(() => {
-            saveChanges(title, content);
+            saveChanges();
         }, 500);
 
         return () => {
@@ -128,37 +71,59 @@ const PageEditor: React.FC<PageEditorProps> = ({ onToggleComments }) => {
                 clearTimeout(debounceTimerRef.current);
             }
         };
-    }, [title, content, saveChanges, updateWordAndCharCount]);
+    }, [title, content, saveChanges]);
 
     const handleTitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         setTitle(e.target.value);
     };
 
-    const handleContentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-        setContent(e.target.value);
-    };
+    const handleContentInput = useCallback((e: React.FormEvent<HTMLDivElement>) => {
+        if (isUpdatingFromState.current) return;
+        const currentHtml = e.currentTarget.innerHTML;
+        const newMarkdown = htmlToMarkdown(currentHtml, pages);
+        setContent(newMarkdown);
+        updateWordAndCharCount(e.currentTarget.innerText);
+    }, [pages, updateWordAndCharCount]);
 
     const handleFormat = useCallback((format: string, value?: string) => {
-        const textarea = textareaRef.current;
-        if (!textarea) return;
+        if (!editorRef.current) return;
+        editorRef.current.focus();
 
-        const { newContent, newSelectionStart, newSelectionEnd } = applyMarkdownFormat(textarea, format, value);
+        const commands: Record<string, string> = {
+            bold: 'bold',
+            italic: 'italic',
+            strikethrough: 'strikeThrough',
+            ul: 'insertUnorderedList',
+            ol: 'insertOrderedList',
+            hr: 'insertHorizontalRule',
+        };
+
+        if (commands[format]) {
+            document.execCommand(commands[format], false);
+        } else if (format.startsWith('h')) {
+            const level = format.toUpperCase();
+            document.execCommand('formatBlock', false, `<${level}>`);
+        } else if (format === 'quote') {
+            document.execCommand('formatBlock', false, '<blockquote>');
+        } else if (format === 'link') {
+            document.execCommand('createLink', false, value);
+        } else if (format === 'checklist') {
+             document.execCommand('insertHTML', false, `<div data-type="checklist-item-unchecked" class="flex items-center"><input type="checkbox" class="mr-2" onclick="return false;" /><span>&nbsp;</span></div>`);
+        } else if (format === 'code') {
+            document.execCommand('insertHTML', false, `<code>${window.getSelection()?.toString() || ''}</code>`);
+        }
         
-        setContent(newContent);
-        
-        textarea.focus();
-        setTimeout(() => {
-            textarea.setSelectionRange(newSelectionStart, newSelectionEnd);
-        }, 0);
+        const event = new Event('input', { bubbles: true, cancelable: true });
+        editorRef.current.dispatchEvent(event);
     }, []);
 
     const handleImageInsert = (imageUrl: string) => {
-        const markdownImage = `\n![Generated Image](${imageUrl})\n`;
-        const textarea = textareaRef.current;
-        if (textarea) {
-            const { selectionStart, value } = textarea;
-            const newContent = value.substring(0, selectionStart) + markdownImage + value.substring(selectionStart);
-            setContent(newContent);
+        if (editorRef.current) {
+            editorRef.current.focus();
+            const markdownImage = `\n![Generated Image](${imageUrl})\n`;
+            document.execCommand('insertHTML', false, `<img src="${imageUrl}" alt="Generated Image" class="rounded-lg my-4" />`);
+            const event = new Event('input', { bubbles: true, cancelable: true });
+            editorRef.current.dispatchEvent(event);
         }
     };
     
@@ -170,15 +135,15 @@ const PageEditor: React.FC<PageEditorProps> = ({ onToggleComments }) => {
     };
 
     const handleMouseUp = () => {
-        const textarea = textareaRef.current;
-        if (!textarea || viewMode === 'preview') return;
+        const editor = editorRef.current;
+        if (!editor) return;
 
         const selection = window.getSelection();
-        if (selection && selection.toString().trim().length > 1 && textarea.contains(selection.anchorNode)) {
+        if (selection && selection.toString().trim().length > 1 && editor.contains(selection.anchorNode)) {
             const range = selection.getRangeAt(0);
             setFloatingToolbarSelection({
-                start: textarea.selectionStart,
-                end: textarea.selectionEnd,
+                start: -1, // No longer used
+                end: -1, // No longer used
                 text: selection.toString(),
                 rect: range.getBoundingClientRect(),
             });
@@ -188,19 +153,22 @@ const PageEditor: React.FC<PageEditorProps> = ({ onToggleComments }) => {
     };
     
      const handleFloatingToolbarAction = (newText: string) => {
-        if (floatingToolbarSelection) {
-            const newContent = content.substring(0, floatingToolbarSelection.start) + newText + content.substring(floatingToolbarSelection.end);
-            setContent(newContent);
+        if (floatingToolbarSelection && editorRef.current) {
+            editorRef.current.focus();
+            const selection = window.getSelection();
+            if(selection && selection.rangeCount > 0) {
+               document.execCommand('insertText', false, newText);
+            }
+            
             setFloatingToolbarSelection(null);
+            const event = new Event('input', { bubbles: true, cancelable: true });
+            editorRef.current.dispatchEvent(event);
         }
     };
 
     if (!page) {
         return <div className="p-8 text-center">Seite wird geladen oder existiert nicht...</div>;
     }
-
-    const editorPaneClass = viewMode === 'split' ? 'w-1/2' : 'w-full';
-    const previewPaneClass = viewMode === 'split' ? 'w-1/2 border-l border-gray-200 dark:border-gray-700' : 'w-full';
     
     return (
         <div className="flex flex-col h-full bg-white dark:bg-gray-800">
@@ -217,12 +185,6 @@ const PageEditor: React.FC<PageEditorProps> = ({ onToggleComments }) => {
                     <button onClick={() => addTemplate(page.id)} className="p-2 rounded-md hover:bg-gray-100 dark:hover:bg-gray-700" title="Als Vorlage speichern"><TemplateIcon /></button>
                     <button onClick={() => onToggleComments(page.id)} className="p-2 rounded-md hover:bg-gray-100 dark:hover:bg-gray-700" title="Kommentare anzeigen"><ChatBubbleLeftRightIcon /></button>
                     <button onClick={handleDelete} className="p-2 rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 text-red-500" title="In den Papierkorb verschieben"><TrashIcon /></button>
-                    <div className="h-6 w-px bg-gray-300 dark:bg-gray-600 mx-1"></div>
-                    <div className="p-1 bg-gray-200 dark:bg-gray-700 rounded-md flex items-center">
-                        <button onClick={() => setViewMode('editor')} className={`p-1 rounded ${viewMode === 'editor' ? 'bg-white dark:bg-gray-800 shadow-sm' : ''}`} aria-label="Nur Editor"><CodeIcon /></button>
-                        <button onClick={() => setViewMode('split')} className={`p-1 rounded ${viewMode === 'split' ? 'bg-white dark:bg-gray-800 shadow-sm' : ''}`} aria-label="Geteilte Ansicht"><SplitViewIcon /></button>
-                        <button onClick={() => setViewMode('preview')} className={`p-1 rounded ${viewMode === 'preview' ? 'bg-white dark:bg-gray-800 shadow-sm' : ''}`} aria-label="Nur Vorschau"><EyeIcon /></button>
-                    </div>
                      <button onClick={() => setIsAiPanelOpen(!isAiPanelOpen)} className={`p-2 rounded-md ${isAiPanelOpen ? 'bg-primary-500/20 text-primary-500' : 'hover:bg-gray-100 dark:hover:bg-gray-700'}`} title="KI-Assistent"><SparklesIcon /></button>
                 </div>
             </header>
@@ -230,24 +192,15 @@ const PageEditor: React.FC<PageEditorProps> = ({ onToggleComments }) => {
             <div className="flex-1 flex min-h-0">
                 <main className="flex-1 flex flex-col min-w-0">
                     <EditorToolbar onFormat={handleFormat} />
-                    <div className="flex-1 flex" onMouseUpCapture={handleMouseUp}>
-                        {(viewMode === 'editor' || viewMode === 'split') && (
-                            <div className={`${editorPaneClass} flex flex-col`}>
-                                <textarea
-                                    ref={textareaRef}
-                                    value={content}
-                                    onChange={handleContentChange}
-                                    className="w-full h-full p-8 resize-none focus:outline-none bg-transparent dark:text-gray-200 placeholder:text-gray-400 dark:placeholder:text-gray-500"
-                                    placeholder="Beginne zu tippen... Nutze Markdown für die Formatierung."
-                                />
-                            </div>
-                        )}
-                        {(viewMode === 'preview' || viewMode === 'split') && (
-                            <div className={`${previewPaneClass} overflow-y-auto`}>
-                                <MarkdownPreview content={content} />
-                            </div>
-                        )}
-                    </div>
+                     <div 
+                        className="flex-1 overflow-y-auto prose dark:prose-invert max-w-none p-8 focus:outline-none"
+                        ref={editorRef}
+                        contentEditable="true"
+                        onInput={handleContentInput}
+                        onMouseUpCapture={handleMouseUp}
+                        suppressContentEditableWarning={true}
+                        spellCheck="true"
+                    />
                      <footer className="p-2 border-t border-gray-200 dark:border-gray-700 text-xs text-right text-gray-500 dark:text-gray-400 flex-shrink-0">
                         <span>{wordCount} Wörter</span>, <span>{charCount} Zeichen</span>
                     </footer>
@@ -258,7 +211,12 @@ const PageEditor: React.FC<PageEditorProps> = ({ onToggleComments }) => {
                         pageId={page.id}
                         pageTitle={title}
                         pageContent={content} 
-                        onUpdateContent={setContent}
+                        onUpdateContent={(newContent) => {
+                            setContent(newContent);
+                            if(editorRef.current) {
+                                editorRef.current.innerHTML = parseMarkdown(newContent, pages);
+                            }
+                        }}
                         onInsertImage={handleImageInsert}
                     />
                 )}
