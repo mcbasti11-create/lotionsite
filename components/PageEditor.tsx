@@ -89,33 +89,97 @@ const PageEditor: React.FC<PageEditorProps> = ({ onToggleComments }) => {
         if (!editorRef.current) return;
         editorRef.current.focus();
 
-        const commands: Record<string, string> = {
-            bold: 'bold',
-            italic: 'italic',
-            strikethrough: 'strikeThrough',
-            ul: 'insertUnorderedList',
-            ol: 'insertOrderedList',
-            hr: 'insertHorizontalRule',
-        };
+        const selection = window.getSelection();
+        const selectedText = selection?.toString() || '';
 
-        if (commands[format]) {
-            document.execCommand(commands[format], false);
-        } else if (format.startsWith('h')) {
-            const level = format.toUpperCase();
-            document.execCommand('formatBlock', false, `<${level}>`);
-        } else if (format === 'quote') {
-            document.execCommand('formatBlock', false, '<blockquote>');
-        } else if (format === 'link') {
-            document.execCommand('createLink', false, value);
-        } else if (format === 'checklist') {
-             document.execCommand('insertHTML', false, `<div data-type="checklist-item-unchecked" class="flex items-center"><input type="checkbox" class="mr-2" onclick="return false;" /><span>&nbsp;</span></div>`);
-        } else if (format === 'code') {
-            document.execCommand('insertHTML', false, `<code>${window.getSelection()?.toString() || ''}</code>`);
+        // For selection-based formatting
+        if (selectedText && selection && selection.rangeCount > 0) {
+            const range = selection.getRangeAt(0);
+            let element: HTMLElement | null = null;
+
+            switch (format) {
+                case 'bold':
+                    element = document.createElement('strong');
+                    break;
+                case 'italic':
+                    element = document.createElement('em');
+                    break;
+                case 'underline':
+                    element = document.createElement('u');
+                    break;
+                case 'strikethrough':
+                    element = document.createElement('del');
+                    break;
+                case 'code':
+                    element = document.createElement('code');
+                    break;
+                case 'link':
+                    if (value) {
+                        element = document.createElement('a');
+                        element.href = value;
+                        element.target = '_blank';
+                        element.rel = 'noopener noreferrer';
+                    }
+                    break;
+                case 'internal-link':
+                    // Find matching page by title
+                    const matchingPage = pages.find(p => p.title.toLowerCase() === selectedText.toLowerCase());
+                    if (matchingPage) {
+                        element = document.createElement('a');
+                        element.href = `#/p/${matchingPage.id}`;
+                        element.className = 'text-primary-500 font-semibold hover:underline';
+                    } else {
+                        // If no exact match, create wikilink syntax
+                        const wikilink = document.createTextNode(`[[${selectedText}]]`);
+                        range.deleteContents();
+                        range.insertNode(wikilink);
+                        selection.removeAllRanges();
+                        const event = new Event('input', { bubbles: true, cancelable: true });
+                        editorRef.current.dispatchEvent(event);
+                        return;
+                    }
+                    break;
+            }
+
+            if (element) {
+                try {
+                    const contents = range.extractContents();
+                    element.appendChild(contents);
+                    range.insertNode(element);
+                    selection.removeAllRanges();
+                } catch (e) {
+                    console.error('Error formatting selection:', e);
+                }
+            }
+        } else {
+            // For block-level formatting or when no selection
+            const commands: Record<string, string> = {
+                bold: 'bold',
+                italic: 'italic',
+                underline: 'underline',
+                strikethrough: 'strikeThrough',
+                ul: 'insertUnorderedList',
+                ol: 'insertOrderedList',
+                hr: 'insertHorizontalRule',
+            };
+
+            if (commands[format]) {
+                document.execCommand(commands[format], false);
+            } else if (format.startsWith('h')) {
+                const level = format.toUpperCase();
+                document.execCommand('formatBlock', false, `<${level}>`);
+            } else if (format === 'quote') {
+                document.execCommand('formatBlock', false, '<blockquote>');
+            } else if (format === 'checklist') {
+                document.execCommand('insertHTML', false, `<div data-type="checklist-item-unchecked" class="flex items-center"><input type="checkbox" class="mr-2" onclick="return false;" disabled /><span>&nbsp;</span></div>`);
+            } else if (format === 'code-block') {
+                document.execCommand('insertHTML', false, `<pre><code class="language-javascript">\n// Your code here\n</code></pre>`);
+            }
         }
         
         const event = new Event('input', { bubbles: true, cancelable: true });
         editorRef.current.dispatchEvent(event);
-    }, []);
+    }, [pages]);
 
     const handleImageInsert = (imageUrl: string) => {
         if (editorRef.current) {

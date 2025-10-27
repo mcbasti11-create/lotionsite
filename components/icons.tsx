@@ -186,3 +186,13 @@ export const UsersIcon: React.FC<{className?: string}> = ({ className = "w-5 h-5
         <path strokeLinecap="round" strokeLinejoin="round" d="M18 18.72a9.094 9.094 0 0 0 3.741-.479 3 3 0 0 0-4.682-2.72m-7.289 2.72a3 3 0 0 1-4.682-2.72 9.094 9.094 0 0 1 3.741-.479m-4.5-5.23a3 3 0 0 0 6 0m-6 0a3 3 0 0 1 6 0m-6 0a3 3 0 0 0-3 3v1.5a3 3 0 0 0 3 3m-3-3h6m6 0a3 3 0 0 0 3-3v-1.5a3 3 0 0 0-3-3m-3-3a3 3 0 0 0 6 0m-6 0a3 3 0 0 1 6 0" />
     </svg>
 );
+
+export const FormatUnderlineIcon: React.FC<{className?: string}> = ({ className = "w-5 h-5" }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c.55 0 1-.45 1-1v-9c0-3.31 2.69-6 6-6s6 2.69 6 6v9c0 .55.45 1 1 1s1-.45 1-1v-9c0-4.42-3.58-8-8-8s-8 3.58-8 8v9c0 .55.45 1 1 1z"/><path d="M3 21h18c.55 0 1-.45 1-1s-.45-1-1-1H3c-.55 0-1 .45-1 1s.45 1 1 1z"/></svg>;
+
+export const CodeBlockIcon: React.FC<{className?: string}> = ({ className = "w-5 h-5" }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6h16v2H4V6zm0 5h16v2H4v-2zm0 5h16v2H4v-2z" opacity="0.3"/><path d="M15.6 10.79c.97-.67 1.65-1.77 1.65-2.79 0-2.26-1.75-4-4.25-4H7v14h7.04c2.1 0 3.71-1.7 3.71-3.78 0-1.52-.86-2.82-2.15-3.43zM10 6.5h3c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5h-3v-3zm3.5 9.5h-3.5v-3h3.5c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5z"/></svg>;
+
+export const SlashCommandIcon: React.FC<{className?: string}> = ({ className = "w-5 h-5" }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>;
+
+export const LinkChainIcon: React.FC<{className?: string}> = ({ className = "w-5 h-5" }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.322l1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244M9 21H7.5a4.5 4.5 0 0 1-4.5-4.5V7.5A4.5 4.5 0 0 1 7.5 3H9" /></svg>;
+
+export const ImageAddIcon: React.FC<{className?: string}> = ({ className = "w-5 h-5" }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>;

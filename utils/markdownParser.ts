@@ -102,10 +102,13 @@ export const parseMarkdown = (markdown: string, pages: Page[] = []): string => {
     html = html.replace(/<\/ol>\n<ol>/g, '');
 
     // Inline elements processing on the whole block
-    // Bold, Italic, Strikethrough
+    // Bold, Italic, Strikethrough, Underline, Subscript, Superscript
     html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-    html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
+    html = html.replace(/(?<!\*)\*((?!\*)[^*]+)\*(?!\*)/g, '<em>$1</em>');
     html = html.replace(/~~(.*?)~~/g, '<del>$1</del>');
+    html = html.replace(/__(.*?)__/g, '<u>$1</u>');
+    html = html.replace(/~((?!~)[^~]+)~(?!~)/g, '<sub>$1</sub>');
+    html = html.replace(/\^((?!\^)[^^]+)\^/g, '<sup>$1</sup>');
     
     // Inline code
     html = html.replace(/`(.*?)`/g, '<code>$1</code>');
@@ -152,7 +155,7 @@ export const htmlToMarkdown = (html: string, pages: Page[] = []): string => {
     const tempDiv = document.createElement('div');
     tempDiv.innerHTML = html;
 
-    // Pre-process to simplify structure (e.g., remove divs from blockquotes)
+    // Pre-process to simplify structure
     tempDiv.querySelectorAll('blockquote div').forEach(div => {
         const parent = div.parentNode as HTMLElement;
         while (div.firstChild) {
@@ -161,35 +164,52 @@ export const htmlToMarkdown = (html: string, pages: Page[] = []): string => {
         div.remove();
     });
 
-    const processNode = (node: Node): string => {
+    const processNode = (node: Node, inList: boolean = false): string => {
         if (node.nodeType === Node.TEXT_NODE) {
             return node.textContent || '';
         }
 
         if (node.nodeType === Node.ELEMENT_NODE) {
             const element = node as HTMLElement;
-            let content = Array.from(element.childNodes).map(processNode).join('');
+            let content = Array.from(element.childNodes).map(n => processNode(n, inList)).join('');
 
             switch (element.tagName) {
                 case 'H1': return `# ${content}\n\n`;
                 case 'H2': return `## ${content}\n\n`;
                 case 'H3': return `### ${content}\n\n`;
+                case 'H4': return `#### ${content}\n\n`;
                 case 'P': return content ? `${content}\n\n` : '';
                 case 'STRONG': case 'B': return `**${content}**`;
                 case 'EM': case 'I': return `*${content}*`;
+                case 'U': return `__${content}__`;
                 case 'DEL': case 'S': return `~~${content}~~`;
-                case 'CODE': return `\`${content}\``;
+                case 'SUB': return `~${content}~`;
+                case 'SUP': return `^${content}^`;
+                case 'CODE': 
+                    // Don't double-wrap code that's already in a pre
+                    if (element.parentElement?.tagName === 'PRE') {
+                        return content;
+                    }
+                    return `\`${content}\``;
                 case 'PRE':
                     const codeChild = element.querySelector('code');
-                    const lang = codeChild?.className.replace('language-', '') || '';
-                    return `\`\`\`${lang}\n${codeChild?.textContent || content}\n\`\`\`\n\n`;
-                case 'UL': return `${content.trim()}\n\n`;
+                    const lang = codeChild?.className.replace('language-', '').split(' ')[0] || '';
+                    const codeText = codeChild?.textContent || content;
+                    return `\`\`\`${lang}\n${codeText}\n\`\`\`\n\n`;
+                case 'UL': 
+                    return `${content.trim()}\n\n`;
                 case 'OL': 
-                    const listItems = Array.from(element.children).map((li, index) => `${index + 1}. ${processNode(li).trim()}`);
+                    const listItems = Array.from(element.children).map((li, index) => {
+                        const liContent = Array.from(li.childNodes).map(n => processNode(n, true)).join('').trim();
+                        return `${index + 1}. ${liContent}`;
+                    });
                     return `${listItems.join('\n')}\n\n`;
-                case 'LI': return `* ${content.trim()}\n`;
-                case 'BLOCKQUOTE': return `> ${content.trim().replace(/\n/g, '\n> ')}\n\n`;
-                case 'HR': return '---\n\n';
+                case 'LI': 
+                    return `* ${content.trim()}\n`;
+                case 'BLOCKQUOTE': 
+                    return `> ${content.trim().replace(/\n/g, '\n> ')}\n\n`;
+                case 'HR': 
+                    return '---\n\n';
                 case 'A':
                     const href = element.getAttribute('href') || '';
                     if (href.startsWith('#/p/')) {
@@ -200,27 +220,29 @@ export const htmlToMarkdown = (html: string, pages: Page[] = []): string => {
                     return `[${content}](${href})`;
                 case 'IMG':
                     return `![${element.getAttribute('alt') || ''}](${element.getAttribute('src') || ''})\n\n`;
-                case 'DIV': // Handle custom elements like checklists and youtube
+                case 'DIV':
                     if (element.dataset.type === 'checklist-item-checked') {
                         return `- [x] ${content.trim()}\n`;
                     }
                     if (element.dataset.type === 'checklist-item-unchecked') {
                         return `- [ ] ${content.trim()}\n`;
                     }
-                     if (element.querySelector('iframe[src*="youtube.com"]')) {
+                    if (element.querySelector('iframe[src*="youtube.com"]')) {
                         const iframe = element.querySelector('iframe')!;
                         const url = iframe.src;
                         return `!youtube[${url}]\n\n`;
                     }
                     return `${content}`;
-                case 'BR': return '\n';
-                default: return content;
+                case 'BR': 
+                    return '\n';
+                default: 
+                    return content;
             }
         }
         return '';
     };
 
-    let markdown = Array.from(tempDiv.childNodes).map(processNode).join('');
+    let markdown = Array.from(tempDiv.childNodes).map(n => processNode(n)).join('');
     // Cleanup: reduce multiple newlines to a maximum of two
     markdown = markdown.replace(/\n{3,}/g, '\n\n');
     return markdown.trim();
